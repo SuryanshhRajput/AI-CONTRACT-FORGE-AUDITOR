@@ -54,6 +54,23 @@ node index.js      # starts http://localhost:4000
 
 Optionally, set `VITE_COMPILER_URL` to point to a remote compiler (`export VITE_COMPILER_URL=http://<host>:4000/compile`). If the env var is not provided, the UI automatically points to `http://<current-host>:4000/compile` (matching whatever hostname/IP serves the frontend) and only falls back to the Remix API if the local service is unreachable.
 
+### Express API backend
+
+Run the new REST API that powers compilation, security scans, and uploads:
+
+```sh
+cd server/express-api
+npm install
+HOST=0.0.0.0 PORT=4000 node index.js
+```
+
+Endpoints (all on `/api/*`):
+
+- `GET /api/health` – status check
+- `POST /api/compile` – compile Solidity (`{ source, filename? }`)
+- `POST /api/scan` – rule-based findings (`{ source }`)
+- `POST /api/upload` – multipart upload field `contract`
+
 ## How can I edit this code?
 
 There are several ways of editing your application.

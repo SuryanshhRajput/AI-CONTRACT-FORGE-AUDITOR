@@ -1,5 +1,6 @@
 // Local OpenAI API service
 // Set your OpenAI API key in .env file as VITE_OPENAI_API_KEY
+import type { VulnerabilityFinding } from "./vulnerabilityScanner";
 
 const getApiKey = (): string => {
   const apiKey = import.meta.env.VITE_OPENAI_API_KEY;
@@ -110,12 +111,12 @@ Be precise with the format - use "BRIEFING:" and "CODE:" as section headers.`,
 
 export const analyzeContractSecurity = async (
   contractCode: string,
-  findings: any[]
+  findings: VulnerabilityFinding[]
 ): Promise<string> => {
   const apiKey = getApiKey();
 
   const findingsSummary = findings
-    .map((f, i) => `${i + 1}. ${f.type} (${f.severity}): ${f.description}`)
+    .map((f, i) => `${i + 1}. ${(f.title || f.id)} (${f.severity}): ${f.description}`)
     .join("\n");
 
   const response = await fetch("https://api.openai.com/v1/chat/completions", {

@@ -9,6 +9,10 @@ import { analyzeContractSecurity } from "@/lib/openai";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { ScrollArea } from "@/components/ui/scroll-area";
+import { API_BASE } from "@/config";
+
+const getErrorMessage = (error: unknown, fallback: string) =>
+  error instanceof Error ? error.message : fallback;
 
 export const ContractAuditor = () => {
   const [contractCode, setContractCode] = useState("");
@@ -19,7 +23,7 @@ export const ContractAuditor = () => {
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const { toast } = useToast();
 
-  const handleFileUpload = (event: React.ChangeEvent<HTMLInputElement>) => {
+  const handleFileUpload = async (event: React.ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
     if (!file) return;
 
@@ -37,6 +41,26 @@ export const ContractAuditor = () => {
     }
 
     setSelectedFile(file);
+    try {
+      const formData = new FormData();
+      formData.append("contract", file);
+      await fetch(`${API_BASE}/api/upload`, {
+        method: "POST",
+        body: formData,
+      });
+      toast({
+        title: "Uploaded",
+        description: `${file.name} sent to backend uploads directory`,
+      });
+    } catch (error: unknown) {
+      console.error("Upload error:", error);
+      const message = getErrorMessage(error, "Could not upload file to backend");
+      toast({
+        title: "Upload Failed",
+        description: message,
+        variant: "destructive",
+      });
+    }
     const reader = new FileReader();
     reader.onload = (e) => {
       const content = e.target?.result as string;
@@ -57,10 +81,14 @@ export const ContractAuditor = () => {
             }
           }
           throw new Error("No contract code found in JSONL file");
-        } catch (error: any) {
+        } catch (error: unknown) {
+          const message = getErrorMessage(
+            error,
+            'Could not parse JSONL file. Expected format: {"code": "..."} or {"contract": "..."}'
+          );
           toast({
             title: "Invalid JSONL",
-            description: error.message || "Could not parse JSONL file. Expected format: {\"code\": \"...\"} or {\"contract\": \"...\"}",
+            description: message,
             variant: "destructive",
           });
           return;
@@ -85,22 +113,19 @@ export const ContractAuditor = () => {
 
     setIsScanning(true);
     try {
-      // Try to load ML model
-      const { loadModel } = await import('@/lib/mlModel');
-      const { model } = await loadModel();
-      
-      const result = await scanContract(contractCode, model || undefined);
+      const result = await scanContract(contractCode);
       setScanResult(result);
       
       toast({
         title: "Scan Complete",
-        description: `Found ${result.findings.length} potential issues`,
+        description: `Found ${result.summary.total} potential issues`,
       });
-    } catch (error: any) {
+    } catch (error: unknown) {
       console.error("Scan error:", error);
+      const message = getErrorMessage(error, "Failed to scan contract");
       toast({
         title: "Scan Failed",
-        description: error.message || "Failed to scan contract",
+        description: message,
         variant: "destructive",
       });
     } finally {
@@ -127,11 +152,12 @@ export const ContractAuditor = () => {
         title: "Report Generated",
         description: "AI security report generated successfully",
       });
-    } catch (error: any) {
+    } catch (error: unknown) {
       console.error("Report generation error:", error);
+      const message = getErrorMessage(error, "Failed to generate report");
       toast({
         title: "Report Generation Failed",
-        description: error.message || "Failed to generate report",
+        description: message,
         variant: "destructive",
       });
     } finally {
@@ -166,9 +192,10 @@ export const ContractAuditor = () => {
     }
   };
 
-  const criticalCount = scanResult?.findings.filter((f) => f.severity === "critical").length || 0;
-  const highCount = scanResult?.findings.filter((f) => f.severity === "high").length || 0;
-  const mediumCount = scanResult?.findings.filter((f) => f.severity === "medium").length || 0;
+  const severityTotals = scanResult?.summary.bySeverity || {};
+  const criticalCount = severityTotals.critical || 0;
+  const highCount = severityTotals.high || 0;
+  const mediumCount = severityTotals.medium || 0;
 
   return (
     <div className="container max-w-7xl mx-auto px-4 py-12">
@@ -179,7 +206,7 @@ export const ContractAuditor = () => {
           Smart Contract Security Auditor
         </h2>
         <p className="text-muted-foreground mt-2">
-          Analyze Solidity smart contracts using rule-based detection and ML model (TensorFlow.js). Supports .sol and .jsonl file formats. Train your own model in the Trainer section.
+          Analyze Solidity smart contracts using the backend rule-based auditor. Supports .sol and .jsonl uploads and generates AI-assisted security reports.
         </p>
       </div>
 
@@ -286,22 +313,6 @@ contract MyContract {
                   </div>
                 </div>
 
-                {/* Metadata */}
-                <div className="bg-muted/50 rounded-lg p-4 space-y-2 text-sm">
-                  <div className="flex justify-between">
-                    <span className="text-muted-foreground">Contract:</span>
-                    <span className="font-medium">{scanResult.metadata.contractName}</span>
-                  </div>
-                  <div className="flex justify-between">
-                    <span className="text-muted-foreground">Solidity Version:</span>
-                    <span className="font-medium">{scanResult.metadata.pragmaVersion}</span>
-                  </div>
-                  <div className="flex justify-between">
-                    <span className="text-muted-foreground">Total Functions:</span>
-                    <span className="font-medium">{scanResult.metadata.totalFunctions}</span>
-                  </div>
-                </div>
-
                 {/* Generate AI Report Button */}
                 <Button
                   onClick={handleGenerateReport}
@@ -335,24 +346,19 @@ contract MyContract {
                     ) : (
                       scanResult.findings.map((finding, index) => (
                         <Alert
-                          key={finding.issue_id}
+                          key={finding.id || `finding-${index}`}
                           className={getSeverityColor(finding.severity)}
                         >
                           <div className="flex items-start gap-3">
                             {getSeverityIcon(finding.severity)}
                             <div className="flex-1 space-y-2">
                               <div className="flex items-center gap-2">
-                                <span className="font-semibold">{finding.type}</span>
+                                <span className="font-semibold">{finding.title || finding.id}</span>
                                 <Badge variant="outline" className={getSeverityColor(finding.severity)}>
                                   {finding.severity}
                                 </Badge>
                               </div>
                               <p className="text-sm">{finding.description}</p>
-                              {finding.function && (
-                                <p className="text-xs text-muted-foreground">
-                                  Function: {finding.function} | Lines: {finding.start_line}-{finding.end_line}
-                                </p>
-                              )}
                               {finding.remediation && (
                                 <div className="mt-2 p-2 bg-background/50 rounded text-xs">
                                   <strong>Remediation:</strong> {finding.remediation}
