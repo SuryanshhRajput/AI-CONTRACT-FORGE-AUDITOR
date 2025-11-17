@@ -11,6 +11,9 @@ import { estimateDeploymentCost, deployContract, compileContract, type Deploymen
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { generateContractWithOpenAI } from "@/lib/openai";
 
+const getErrorMessage = (error: unknown, fallback: string) =>
+  error instanceof Error ? error.message : fallback;
+
 export const ContractGenerator = () => {
   const [prompt, setPrompt] = useState("");
   const [generatedCode, setGeneratedCode] = useState("");
@@ -52,12 +55,15 @@ export const ContractGenerator = () => {
       });
 
       // Automatically compile after generation
-      await handleCompile(result.code);
-    } catch (error: any) {
+      await handleCompile(result.code).catch(() => {
+        // Error toast already shown within handleCompile
+      });
+    } catch (error: unknown) {
       console.error("Error:", error);
+      const message = getErrorMessage(error, "Failed to generate contract");
       toast({
         title: "Error",
-        description: error.message || "Failed to generate contract",
+        description: message,
         variant: "destructive",
       });
     } finally {
@@ -65,7 +71,7 @@ export const ContractGenerator = () => {
     }
   };
 
-  const handleCompile = async (code?: string) => {
+  const handleCompile = async (code?: string): Promise<CompilationResult> => {
     const codeToCompile = code || generatedCode;
     if (!codeToCompile) {
       toast({
@@ -88,14 +94,17 @@ export const ContractGenerator = () => {
         title: "Compilation Success",
         description: "Contract compiled successfully! Ready for deployment.",
       });
-    } catch (error: any) {
+      return result;
+    } catch (error: unknown) {
       console.error("Compilation error:", error);
-      setCompilationError(error.message || "Failed to compile contract");
+      const message = getErrorMessage(error, "Failed to compile contract");
+      setCompilationError(message);
       toast({
         title: "Compilation Failed",
-        description: error.message || "Failed to compile contract",
+        description: message,
         variant: "destructive",
       });
+      throw (error instanceof Error ? error : new Error(message));
     } finally {
       setIsCompiling(false);
     }
@@ -121,28 +130,29 @@ export const ContractGenerator = () => {
       return;
     }
 
-    if (!compilationResult) {
-      toast({
-        title: "Compilation Required",
-        description: "Please compile the contract first",
-        variant: "destructive",
-      });
-      return;
+    let currentCompilation = compilationResult;
+    if (!currentCompilation) {
+      try {
+        currentCompilation = await handleCompile();
+      } catch {
+        return;
+      }
     }
 
     setIsEstimating(true);
     try {
       const estimate = await estimateDeploymentCost(
-        compilationResult.bytecode,
-        compilationResult.abi
+        currentCompilation.bytecode,
+        currentCompilation.abi
       );
       setDeploymentEstimate(estimate);
       setShowDeployDialog(true);
-    } catch (error: any) {
+    } catch (error: unknown) {
       console.error("Error estimating deployment:", error);
+      const message = getErrorMessage(error, "Failed to estimate deployment cost");
       toast({
         title: "Estimation Failed",
-        description: error.message || "Failed to estimate deployment cost",
+        description: message,
         variant: "destructive",
       });
     } finally {
@@ -180,11 +190,12 @@ export const ContractGenerator = () => {
       setBriefing("");
       setCompilationResult(null);
       setPrompt("");
-    } catch (error: any) {
+    } catch (error: unknown) {
       console.error("Error deploying contract:", error);
+      const message = getErrorMessage(error, "Failed to deploy contract");
       toast({
         title: "Deployment Failed",
-        description: error.message || "Failed to deploy contract",
+        description: message,
         variant: "destructive",
       });
     } finally {
@@ -265,7 +276,7 @@ export const ContractGenerator = () => {
                   <Button
                     variant="outline"
                     size="sm"
-                    onClick={() => handleCompile()}
+                    onClick={() => handleCompile().catch(() => {})}
                   >
                     Compile Contract
                   </Button>

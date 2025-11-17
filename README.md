@@ -41,6 +41,19 @@ npm run dev
 
 The application will be available at `http://localhost:8080`
 
+### Local Solidity compiler service
+
+The app now prefers a locally hosted Solidity compiler before falling back to the public Remix compiler. This avoids CORS errors and keeps your code private.
+
+```sh
+# Start the compiler in another terminal
+cd server/compiler
+npm install        # first time only
+node index.js      # starts http://localhost:4000
+```
+
+Optionally, set `VITE_COMPILER_URL` to point to a remote compiler (`export VITE_COMPILER_URL=http://<host>:4000/compile`). If the env var is not provided, the UI automatically points to `http://<current-host>:4000/compile` (matching whatever hostname/IP serves the frontend) and only falls back to the Remix API if the local service is unreachable.
+
 ## How can I edit this code?
 
 There are several ways of editing your application.

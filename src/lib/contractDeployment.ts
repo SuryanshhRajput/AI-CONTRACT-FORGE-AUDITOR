@@ -1,9 +1,12 @@
 import { ethers } from "ethers";
+import type { InterfaceAbi, Eip1193Provider } from "ethers";
 import { compileContractLocal } from "./compiler";
+import type { CompilationResult } from "./compiler";
+export type { CompilationResult } from "./compiler";
 
 declare global {
   interface Window {
-    ethereum?: any;
+    ethereum?: Eip1193Provider;
   }
 }
 
@@ -13,15 +16,9 @@ export interface DeploymentEstimate {
   gasPrice: string;
 }
 
-export interface CompilationResult {
-  bytecode: string;
-  abi: any[];
-  contractName: string;
-}
-
 export const estimateDeploymentCost = async (
   bytecode: string,
-  abi: any[]
+  abi: InterfaceAbi
 ): Promise<DeploymentEstimate> => {
   if (!window.ethereum) {
     throw new Error("MetaMask is not installed");
@@ -54,8 +51,8 @@ export const estimateDeploymentCost = async (
 
 export const deployContract = async (
   bytecode: string,
-  abi: any[],
-  constructorArgs: any[] = []
+  abi: InterfaceAbi,
+  constructorArgs: unknown[] = []
 ): Promise<{ address: string; transactionHash: string }> => {
   if (!window.ethereum) {
     throw new Error("MetaMask is not installed");
@@ -80,16 +77,21 @@ export const deployContract = async (
   };
 };
 
+const getErrorMessage = (error: unknown, fallback: string) =>
+  error instanceof Error ? error.message : fallback;
+
 export const compileContract = async (
   solidityCode: string,
   contractName?: string
 ): Promise<CompilationResult> => {
   try {
     return await compileContractLocal(solidityCode, contractName);
-  } catch (error: any) {
+  } catch (error: unknown) {
     console.error("Compilation error:", error);
-    throw new Error(
-      error.message || "Failed to compile contract. Please check your Solidity code for errors."
+    const message = getErrorMessage(
+      error,
+      "Failed to compile contract. Please check your Solidity code for errors."
     );
+    throw new Error(message);
   }
 };

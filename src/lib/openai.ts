@@ -97,7 +97,13 @@ Be precise with the format - use "BRIEFING:" and "CODE:" as section headers.`,
   }
 
   // Remove markdown code blocks if present
-  code = code.replace(/```solidity\n?/g, '').replace(/```\n?/g, '').trim();
+  code = code.replace(/```solidity\n?/gi, "").replace(/```\n?/g, "").trim();
+
+  // Strip any prose preceding the real Solidity source
+  const pragmaIndex = code.toLowerCase().indexOf("pragma solidity");
+  if (pragmaIndex !== -1) {
+    code = code.slice(pragmaIndex).trimStart();
+  }
 
   return { code, briefing };
 };
