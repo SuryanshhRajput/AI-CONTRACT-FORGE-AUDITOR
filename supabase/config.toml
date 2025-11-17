@@ -1,0 +1,4 @@
+project_id = "hbcxzeuwzruraiirfgkd"
+
+[functions.generate-contract]
+verify_jwt = false
