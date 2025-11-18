@@ -61,3 +61,6 @@ echo "  1. Security group allows port 4000 (or Nginx on 80)"
 echo "  2. PM2 is running: ssh into EC2 and run 'pm2 list'"
 echo "  3. Nginx is configured: check /etc/nginx/sites-available/default"
 
+
+
+

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useRef } from "react";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -9,6 +9,8 @@ import { analyzeContractSecurity } from "@/lib/openai";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { ScrollArea } from "@/components/ui/scroll-area";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Progress } from "@/components/ui/progress";
 import { API_BASE } from "@/config";
 
 const getErrorMessage = (error: unknown, fallback: string) =>
@@ -21,6 +23,11 @@ export const ContractAuditor = () => {
   const [isScanning, setIsScanning] = useState(false);
   const [isGeneratingReport, setIsGeneratingReport] = useState(false);
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
+  const [loadingMessage, setLoadingMessage] = useState("");
+  const [progress, setProgress] = useState(0);
+  const [showSuccessDialog, setShowSuccessDialog] = useState(false);
+  const [successMessage, setSuccessMessage] = useState("");
+  const aiReportRef = useRef<HTMLDivElement>(null);
   const { toast } = useToast();
 
   const handleFileUpload = async (event: React.ChangeEvent<HTMLInputElement>) => {
@@ -112,24 +119,46 @@ export const ContractAuditor = () => {
     }
 
     setIsScanning(true);
+    setLoadingMessage("Scanning contract for vulnerabilities...");
+    setProgress(0);
+    
+    // Simulate progress
+    const progressInterval = setInterval(() => {
+      setProgress((prev) => {
+        if (prev >= 90) return prev;
+        return prev + Math.random() * 15;
+      });
+    }, 200);
+
     try {
       const result = await scanContract(contractCode);
+      setProgress(100);
+      clearInterval(progressInterval);
+      
+      // Small delay to show 100% progress
+      await new Promise((resolve) => setTimeout(resolve, 300));
+      
       setScanResult(result);
+      setIsScanning(false);
+      setLoadingMessage("");
+      setProgress(0);
       
       toast({
         title: "Scan Complete",
         description: `Found ${result.summary.total} potential issues`,
       });
     } catch (error: unknown) {
+      clearInterval(progressInterval);
       console.error("Scan error:", error);
       const message = getErrorMessage(error, "Failed to scan contract");
+      setIsScanning(false);
+      setLoadingMessage("");
+      setProgress(0);
       toast({
         title: "Scan Failed",
         description: message,
         variant: "destructive",
       });
-    } finally {
-      setIsScanning(false);
     }
   };
 
@@ -144,24 +173,58 @@ export const ContractAuditor = () => {
     }
 
     setIsGeneratingReport(true);
+    setLoadingMessage("Generating AI security report...");
+    setProgress(0);
+    
+    // Simulate progress
+    const progressInterval = setInterval(() => {
+      setProgress((prev) => {
+        if (prev >= 90) return prev;
+        return prev + Math.random() * 10;
+      });
+    }, 300);
+
     try {
       const report = await analyzeContractSecurity(contractCode, scanResult.findings);
+      setProgress(100);
+      clearInterval(progressInterval);
+      
+      // Small delay to show 100% progress
+      await new Promise((resolve) => setTimeout(resolve, 300));
+      
       setAiReport(report);
+      setIsGeneratingReport(false);
+      setLoadingMessage("");
+      setProgress(0);
+      
+      // Show success dialog
+      setSuccessMessage("Report Generated Successfully!");
+      setShowSuccessDialog(true);
+      
+      // Auto-scroll to report after a short delay
+      setTimeout(() => {
+        setShowSuccessDialog(false);
+        if (aiReportRef.current) {
+          aiReportRef.current.scrollIntoView({ behavior: "smooth", block: "start" });
+        }
+      }, 1500);
       
       toast({
         title: "Report Generated",
         description: "AI security report generated successfully",
       });
     } catch (error: unknown) {
+      clearInterval(progressInterval);
       console.error("Report generation error:", error);
       const message = getErrorMessage(error, "Failed to generate report");
+      setIsGeneratingReport(false);
+      setLoadingMessage("");
+      setProgress(0);
       toast({
         title: "Report Generation Failed",
         description: message,
         variant: "destructive",
       });
-    } finally {
-      setIsGeneratingReport(false);
     }
   };
 
@@ -199,6 +262,41 @@ export const ContractAuditor = () => {
 
   return (
     <div className="container max-w-7xl mx-auto px-4 py-12">
+      {/* Loading Dialog */}
+      <Dialog open={isScanning || isGeneratingReport}>
+        <DialogContent className="sm:max-w-md" onInteractOutside={(e) => e.preventDefault()}>
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <Loader2 className="h-5 w-5 animate-spin text-primary" />
+              {isScanning ? "Scanning Contract" : "Generating Report"}
+            </DialogTitle>
+            <DialogDescription className="pt-2">
+              {loadingMessage}
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-4 py-4">
+            <Progress value={progress} className="w-full" />
+            <p className="text-sm text-center text-muted-foreground">
+              {Math.round(progress)}% complete
+            </p>
+          </div>
+        </DialogContent>
+      </Dialog>
+
+      {/* Success Dialog */}
+      <Dialog open={showSuccessDialog}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2 text-green-500">
+              <CheckCircle2 className="h-5 w-5" />
+              Success
+            </DialogTitle>
+            <DialogDescription className="pt-2">
+              {successMessage}
+            </DialogDescription>
+          </DialogHeader>
+        </DialogContent>
+      </Dialog>
       {/* Header */}
       <div className="mb-8">
         <h2 className="text-3xl font-bold bg-gradient-primary bg-clip-text text-transparent flex items-center gap-2">
@@ -379,7 +477,7 @@ contract MyContract {
 
       {/* AI Report Section */}
       {aiReport && (
-        <Card className="mt-6 bg-card/50 backdrop-blur-sm border-border">
+        <Card ref={aiReportRef} id="ai-report-section" className="mt-6 bg-card/50 backdrop-blur-sm border-border">
           <CardHeader>
             <CardTitle className="flex items-center gap-2">
               <FileText className="h-5 w-5 text-primary" />

@@ -54,3 +54,4 @@ echo ""
 echo "🔍 To verify backend, run:"
 echo "   curl http://$EC2_IP/api/health"
 
+
